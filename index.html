@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- Content-Security-Policy: erlaubt nur Skripte und Verbindungen zu Firebase/Google. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://www.google.com https://*.firebasedatabase.app; connect-src 'self' https://*.googleapis.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://www.google.com; frame-src https://www.google.com https://lukic-labs.firebaseapp.com https://*.firebasedatabase.app; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://www.google.com https://*.firebasedatabase.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://www.google.com; frame-src https://www.google.com https://lukic-labs.firebaseapp.com https://*.firebasedatabase.app; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>Montagsmaler</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎨</text></svg>">
 <style>
@@ -429,21 +429,39 @@ async function makeFirebase(config) {
   const [A, D, Au] = await Promise.all([
     import(base + "firebase-app.js"), import(base + "firebase-database.js"), import(base + "firebase-auth.js")
   ]);
-  const app = A.initializeApp(config);
+  // Zwei getrennte Firebase-Instanzen mit eigenem Anmeldespeicher:
+  // - Spielleitung: bleibt auf diesem Gerät angemeldet (localStorage)
+  // - Mitspielende: anonyme Anmeldung nur für diesen Tab (sessionStorage)
+  // So stören sich Spielleitung und Kinder-Tabs im selben Browser nicht.
+  const hostApp = A.initializeApp(config);
+  const playerApp = A.initializeApp(config, "spieler");
   if (RECAPTCHA_SITE_KEY) {
     const AC = await import(base + "firebase-app-check.js");
-    AC.initializeAppCheck(app, { provider: new AC.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    for (const app of [hostApp, playerApp])
+      AC.initializeAppCheck(app, { provider: new AC.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
   }
-  const db = D.getDatabase(app);
-  const auth = Au.getAuth(app);
-  // Warten, bis feststeht, ob dieses Gerät schon angemeldet ist
-  await new Promise(res => { const off = Au.onAuthStateChanged(auth, () => { off(); res(); }); });
-  const R = p => D.ref(db, p);
-  let offset = 0;
-  D.onValue(R(".info/serverTimeOffset"), s => { offset = s.val() || 0; });
+  const hostAuth = Au.getAuth(hostApp);
+  const playerAuth = Au.initializeAuth(playerApp, { persistence: Au.browserSessionPersistence });
+  const ready = auth => new Promise(res => { const off = Au.onAuthStateChanged(auth, () => { off(); res(); }); });
+  await Promise.all([ready(hostAuth), ready(playerAuth)]);
+
+  const roles = {
+    host: { app: hostApp, auth: hostAuth, db: null, offset: 0 },
+    player: { app: playerApp, auth: playerAuth, db: null, offset: 0 }
+  };
+  let cur = null;
+  function use(roleName) {
+    cur = roles[roleName];
+    if (!cur.db) {
+      const r = cur;
+      r.db = D.getDatabase(r.app);
+      D.onValue(D.ref(r.db, ".info/serverTimeOffset"), s => { r.offset = s.val() || 0; });
+    }
+  }
+  const R = p => D.ref(cur.db, p);
   const logErr = e => console.warn("Firebase:", e && (e.code || e.message || e));
   return {
-    now: () => Date.now() + offset,
+    now: () => Date.now() + (cur ? cur.offset : 0),
     get: async p => (await D.get(R(p))).val(),
     set: (p, v) => D.set(R(p), clean(v)),
     update: (p, v) => D.update(R(p), clean(v)),
@@ -463,18 +481,19 @@ async function makeFirebase(config) {
     onConnected: cb => D.onValue(R(".info/connected"), s => { if (s.val()) cb(); }),
     onDisconnectUpdate: (p, v) => D.onDisconnect(R(p)).update(clean(v)).catch(logErr),
     // Anmeldung
-    user() { const u = auth.currentUser; return u ? { uid: u.uid, anon: u.isAnonymous } : null; },
+    user() { const u = cur && cur.auth.currentUser; return u ? { uid: u.uid, anon: u.isAnonymous } : null; },
+    hostUser() { const u = hostAuth.currentUser; return u && !u.isAnonymous ? { uid: u.uid } : null; },
+    playerUser() { const u = playerAuth.currentUser; return u ? { uid: u.uid } : null; },
+    useHost() { use("host"); },
     async signInHost(email, pw) {
-      await Au.setPersistence(auth, Au.browserLocalPersistence);
-      await Au.signInWithEmailAndPassword(auth, email, pw);
+      await Au.signInWithEmailAndPassword(hostAuth, email, pw);
+      use("host");
     },
     async signInPlayer() {
-      if (auth.currentUser) return;
-      // pro Tab eine eigene anonyme Kennung, die ein Neuladen übersteht
-      await Au.setPersistence(auth, Au.browserSessionPersistence);
-      await Au.signInAnonymously(auth);
+      if (!playerAuth.currentUser) await Au.signInAnonymously(playerAuth);
+      use("player");
     },
-    signOut: () => Au.signOut(auth)
+    signOut: () => Au.signOut(hostAuth)
   };
 }
 
@@ -528,10 +547,11 @@ function makeLocalDB() {
   window.addEventListener("pagehide", () => {
     if (disconnectOps.length) write(t => disconnectOps.forEach(([p, v]) => { for (const k in v) setAt(t, p + "/" + k, toTree(v[k])); }));
   });
-  // Probe-Anmeldung: Spielleitung = "probe-host", Mitspielende = Kennung pro Tab
-  let user = null;
-  try { const u = sessionStorage.getItem("mm_probe_user"); if (u) user = JSON.parse(u); } catch (e) {}
-  const setUser = u => { user = u; try { sessionStorage.setItem("mm_probe_user", JSON.stringify(u)); } catch (e) {} };
+  // Probe-Anmeldung: Spielleitung = "probe-host" (pro Tab), Mitspielende = Kennung pro Tab
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } },
+               set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+               del(k) { try { sessionStorage.removeItem(k); } catch (e) {} } };
+  let role = null;
   return {
     now: () => Date.now(),
     get: async p => fbVal(getAt(tree, p)),
@@ -565,10 +585,13 @@ function makeLocalDB() {
     },
     onConnected: cb => setTimeout(cb, 0),
     onDisconnectUpdate: (p, v) => { disconnectOps.push([p, v]); },
-    user: () => user,
-    async signInHost() { setUser({ uid: "probe-host", anon: false }); },
-    async signInPlayer() { if (!user) setUser({ uid: "p" + Math.random().toString(36).slice(2, 10), anon: true }); },
-    async signOut() { user = null; try { sessionStorage.removeItem("mm_probe_user"); } catch (e) {} }
+    user() { const u = role && ss.get("mm_probe_" + role); return u ? { uid: u.uid, anon: role === "player" } : null; },
+    hostUser: () => ss.get("mm_probe_host"),
+    playerUser: () => ss.get("mm_probe_player"),
+    useHost() { role = "host"; },
+    async signInHost() { ss.set("mm_probe_host", { uid: "probe-host" }); role = "host"; },
+    async signInPlayer() { if (!ss.get("mm_probe_player")) ss.set("mm_probe_player", { uid: "p" + Math.random().toString(36).slice(2, 10) }); role = "player"; },
+    async signOut() { ss.del("mm_probe_host"); }
   };
 }
 
@@ -671,8 +694,7 @@ async function boot() {
   // Nach dem Neuladen automatisch wieder in den Raum (nur im selben Tab)
   let last = null;
   try { last = JSON.parse(sessionStorage.getItem("mm2_player")); } catch (e) {}
-  const u = DB.user();
-  if (last && u && u.anon && last.code && (!code || code === last.code)) {
+  if (last && DB.playerUser() && last.code && (!code || code === last.code)) {
     $("inCode").value = last.code; $("inName").value = last.name;
     joinRoom(true);
   } else {
@@ -681,13 +703,13 @@ async function boot() {
 }
 
 async function renderHostArea() {
-  const u = DB.user();
-  const isHost = u && !u.anon;
+  const isHost = !!DB.hostUser();
   $("hostInfo").classList.toggle("hidden", !isHost);
   $("resumeBox").classList.add("hidden");
   if (!isHost) return;
   const h = store.get(hostKey());
   if (h && h.code) {
+    DB.useHost();
     try {
       const meta = await DB.get(`${AREA}/rooms/${h.code}/meta`);
       if (meta) { $("resumeCode").textContent = h.code; $("resumeBox").classList.remove("hidden"); }
@@ -712,8 +734,6 @@ async function joinRoom(silent) {
   $("startError").textContent = "";
   if (!CODE_RE.test(code)) { err("Der Raumcode hat 6 Zeichen."); return; }
   if (name.length < 2) { err("Bitte gib einen Spitznamen ein (mindestens 2 Zeichen)."); return; }
-  const u0 = DB.user();
-  if (u0 && !u0.anon) { err("Du bist hier als Spielleitung angemeldet. Zum Mitspielen bitte ein anderes Gerät nutzen."); return; }
   $("btnJoin").disabled = true;
   try {
     try { await DB.signInPlayer(); }
@@ -1391,8 +1411,7 @@ function renderHostLobby() {
 
 /* Anmeldung der Spielleitung */
 $("btnCreate").onclick = async () => {
-  const u = DB.user();
-  if (u && !u.anon) { $("btnCreate").disabled = true; try { await Host.create(); } catch (e) { console.warn(e); $("startError").textContent = "Das hat nicht geklappt – versuch es gleich nochmal."; } finally { $("btnCreate").disabled = false; } return; }
+  if (DB.hostUser()) { DB.useHost(); $("btnCreate").disabled = true; try { await Host.create(); } catch (e) { console.warn(e); $("startError").textContent = "Das hat nicht geklappt – versuch es gleich nochmal."; } finally { $("btnCreate").disabled = false; } return; }
   $("loginBox").classList.toggle("hidden");
   if (!$("loginBox").classList.contains("hidden")) $("inEmail").focus();
 };
@@ -1401,8 +1420,6 @@ $("btnLogin").onclick = async () => {
   $("loginError").textContent = "";
   const email = $("inEmail").value.trim(), pw = $("inPw").value;
   if (!email || !pw) { $("loginError").textContent = "Bitte E-Mail und Passwort eingeben."; return; }
-  const u = DB.user();
-  if (u && u.anon) { await DB.signOut(); }   // Gerät war als Mitspieler angemeldet
   $("btnLogin").disabled = true;
   try {
     await DB.signInHost(email, pw);
@@ -1427,7 +1444,7 @@ async function logout() {
 }
 for (const id of ["btnLogout1", "btnLogout2", "btnLogout3"]) $(id).onclick = logout;
 
-$("btnResume").onclick = () => Host.resume();
+$("btnResume").onclick = () => { DB.useHost(); Host.resume(); };
 $("btnStart").onclick = () => Host.startGame();
 $("btnSkip").onclick = () => { const h = Host.state; if (h && (h.phase === "drawing" || h.phase === "choosing")) Host.endTurn("skip"); };
 $("btnEnd").onclick = () => { const b = $("btnEnd"); if (b.dataset.armed) { Host.endGame(); return; } b.dataset.armed = 1; b.textContent = "Wirklich beenden?"; setTimeout(() => { delete b.dataset.armed; b.textContent = "🏁 Spiel beenden"; }, 3000); };
