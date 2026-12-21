@@ -215,11 +215,14 @@
       </div>
       <button id="btnCreate" class="link">Lehrkraft: Spiel leiten</button>
       <div id="loginBox" class="login-box hidden">
-        <label for="inEmail">E-Mail</label>
-        <input id="inEmail" type="text" inputmode="email" autocomplete="username" spellcheck="false">
-        <label for="inPw">Passwort</label>
+        <div id="emailRow" class="hidden">
+          <label for="inEmail">E-Mail (eigenes Konto)</label>
+          <input id="inEmail" type="text" inputmode="email" autocomplete="username" spellcheck="false">
+        </div>
+        <label for="inPw" id="pwLabel">Lehrkraft-Passwort</label>
         <input id="inPw" type="password" autocomplete="current-password">
         <button id="btnLogin" class="primary">Anmelden</button>
+        <div style="text-align:center; margin-top:8px"><button id="btnOwnAccount" class="link small">Mit eigenem Konto anmelden</button></div>
         <div id="loginError" class="error" role="alert"></div>
       </div>
       <div id="hostInfo" class="small muted hidden" style="margin-top:10px">
@@ -375,6 +378,9 @@ const FIREBASE_CONFIG = {
 };
 // App Check (reCAPTCHA v3): Website-Schlüssel hier eintragen, sobald eingerichtet. Leer = aus.
 const RECAPTCHA_SITE_KEY = "";
+// Gemeinsames Konto für alle Lehrkräfte: Hier steht nur die Adresse, das Passwort prüft Firebase.
+// (Die Adresse ist kein Geheimnis. Das Konto darf laut Regeln keine Bereiche "privat_…" nutzen.)
+const TEACHER_EMAIL = "lehrkraft@lukic-labs.web.app";
 // Bereich in der Datenbank, in dem dieses Spiel seine Daten ablegt
 const AREA = "montagsmaler";
 
@@ -485,7 +491,9 @@ async function makeFirebase(config) {
     hostUser() { const u = hostAuth.currentUser; return u && !u.isAnonymous ? { uid: u.uid } : null; },
     playerUser() { const u = playerAuth.currentUser; return u ? { uid: u.uid } : null; },
     useHost() { use("host"); },
-    async signInHost(email, pw) {
+    async signInHost(email, pw, onlyThisTab) {
+      // Lehrkraft-Konto: nur für diesen Tab angemeldet (Schul-PCs!); eigenes Konto: bleibt angemeldet
+      await Au.setPersistence(hostAuth, onlyThisTab ? Au.browserSessionPersistence : Au.browserLocalPersistence);
       await Au.signInWithEmailAndPassword(hostAuth, email, pw);
       use("host");
     },
@@ -1413,16 +1421,23 @@ function renderHostLobby() {
 $("btnCreate").onclick = async () => {
   if (DB.hostUser()) { DB.useHost(); $("btnCreate").disabled = true; try { await Host.create(); } catch (e) { console.warn(e); $("startError").textContent = "Das hat nicht geklappt – versuch es gleich nochmal."; } finally { $("btnCreate").disabled = false; } return; }
   $("loginBox").classList.toggle("hidden");
-  if (!$("loginBox").classList.contains("hidden")) $("inEmail").focus();
+  if (!$("loginBox").classList.contains("hidden")) ($("emailRow").classList.contains("hidden") ? $("inPw") : $("inEmail")).focus();
+};
+$("btnOwnAccount").onclick = () => {
+  const own = $("emailRow").classList.toggle("hidden") === false;
+  $("pwLabel").textContent = own ? "Passwort" : "Lehrkraft-Passwort";
+  $("btnOwnAccount").textContent = own ? "Mit Lehrkraft-Passwort anmelden" : "Mit eigenem Konto anmelden";
+  (own ? $("inEmail") : $("inPw")).focus();
 };
 $("inPw").addEventListener("keydown", e => { if (e.key === "Enter") $("btnLogin").click(); });
 $("btnLogin").onclick = async () => {
   $("loginError").textContent = "";
-  const email = $("inEmail").value.trim(), pw = $("inPw").value;
-  if (!email || !pw) { $("loginError").textContent = "Bitte E-Mail und Passwort eingeben."; return; }
+  const own = !$("emailRow").classList.contains("hidden");
+  const email = own ? $("inEmail").value.trim() : TEACHER_EMAIL, pw = $("inPw").value;
+  if (!email || !pw) { $("loginError").textContent = own ? "Bitte E-Mail und Passwort eingeben." : "Bitte das Lehrkraft-Passwort eingeben."; return; }
   $("btnLogin").disabled = true;
   try {
-    await DB.signInHost(email, pw);
+    await DB.signInHost(email, pw, !own);
     $("inPw").value = "";
     $("loginBox").classList.add("hidden");
     await renderHostArea();
@@ -1432,7 +1447,7 @@ $("btnLogin").onclick = async () => {
     const c = e && e.code || "";
     $("loginError").textContent = c.includes("too-many-requests") ? "Zu viele Versuche – bitte kurz warten."
       : c.includes("network") ? "Keine Verbindung – versuch es gleich nochmal."
-      : "E-Mail oder Passwort falsch.";
+      : own ? "E-Mail oder Passwort falsch." : "Falsches Passwort.";
   } finally { $("btnLogin").disabled = false; }
 };
 async function logout() {
