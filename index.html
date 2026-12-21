@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!-- Content-Security-Policy: erlaubt nur Skripte und Verbindungen zu Firebase/Google. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://www.google.com https://*.firebasedatabase.app; connect-src 'self' https://*.googleapis.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://www.google.com; frame-src https://www.google.com https://lukic-labs.firebaseapp.com https://*.firebasedatabase.app; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>Montagsmaler</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎨</text></svg>">
 <style>
@@ -172,6 +175,17 @@
     .hint { font-size: 22px; text-align: left; }
   }
 </style>
+
+<style>
+  /* Ergänzungen Version 2 */
+  .login-box { margin-top: 10px; text-align: left; }
+  .host-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-size: 15px; color: var(--muted); margin-bottom: 12px; }
+  .host-bar button { min-height: 36px; padding: 0 12px; font-size: 15px; }
+  .code-input { letter-spacing: 5px; }
+  .big-code { letter-spacing: 8px; }
+  .note-ok { color: var(--good); font-weight: 600; min-height: 1.4em; margin-top: 8px; }
+</style>
 </head>
 <body>
 
@@ -186,61 +200,68 @@
     <p class="muted">Eine Person zeichnet, alle anderen raten.</p>
 
     <label for="inCode">Raumcode</label>
-    <input id="inCode" class="code-input" type="text" maxlength="4" autocomplete="off" placeholder="ABCD">
+    <input id="inCode" class="code-input" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234">
 
     <label for="inName">Dein Spitzname</label>
-    <input id="inName" type="text" maxlength="14" autocomplete="off" placeholder="z. B. Pixelkönig">
+    <input id="inName" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="z. B. Pixelkönig">
     <div class="small muted" style="margin-top:6px">Bitte nicht deinen vollständigen Namen.</div>
 
     <button id="btnJoin" class="primary">Mitspielen</button>
-    <div id="startError" class="error"></div>
+    <div id="startError" class="error" role="alert"></div>
 
     <div class="teacher-box">
       <div id="resumeBox" class="hidden" style="margin-bottom:10px">
-        <button id="btnResume">Zur Spielleitung von Raum <b id="resumeCode"></b> zurück</button>
+        <button id="btnResume">Zurück zu Raum <b id="resumeCode"></b></button>
       </div>
-      <button id="btnCreate" class="link">Lehrkraft: neues Spiel leiten</button>
+      <button id="btnCreate" class="link">Lehrkraft: Spiel leiten</button>
+      <div id="loginBox" class="login-box hidden">
+        <label for="inEmail">E-Mail</label>
+        <input id="inEmail" type="text" inputmode="email" autocomplete="username" spellcheck="false">
+        <label for="inPw">Passwort</label>
+        <input id="inPw" type="password" autocomplete="current-password">
+        <button id="btnLogin" class="primary">Anmelden</button>
+        <div id="loginError" class="error" role="alert"></div>
+      </div>
+      <div id="hostInfo" class="small muted hidden" style="margin-top:10px">
+        Angemeldet als Spielleitung · <button id="btnLogout1" class="link">Abmelden</button>
+      </div>
     </div>
-  </div>
-</section>
-
-<!-- ======================= Einrichtung fehlt ======================= -->
-<section id="scrSetup" class="center-wrap hidden">
-  <div class="card start-card">
-    <h2>Firebase ist noch nicht eingerichtet</h2>
-    <p>Trage im Quelltext oben unter <code>FIREBASE_CONFIG</code> die Daten deines Firebase-Projekts ein.</p>
-    <p class="muted small">Zum Ausprobieren gibt es einen Probemodus. Er funktioniert nur zwischen Tabs in diesem einen Browser.</p>
-    <button id="btnDemo" class="primary">Probemodus starten</button>
   </div>
 </section>
 
 <!-- ======================= Lobby Lehrkraft ======================= -->
 <section id="scrHostLobby" class="center-wrap hidden">
-  <div class="lobby">
-    <div class="card">
-      <div class="muted">Raumcode</div>
-      <div id="hlCode" class="big-code"></div>
-      <div class="small muted">Adresse für die Schülerinnen und Schüler:</div>
-      <div id="hlUrl" class="join-url"></div>
-
-      <h3 style="margin-top:22px">Mitspielende: <span id="hlCount">0</span></h3>
-      <div id="hlPlayers" class="player-chips"></div>
-      <p class="small muted">Mit ✕ entfernst du einen unpassenden Namen (zweimal klicken).</p>
+  <div style="width:min(1000px,100%)">
+    <div class="host-bar">
+      <span>Spielleitung</span>
+      <button id="btnLogout2">Abmelden</button>
     </div>
+    <div class="lobby">
+      <div class="card">
+        <div class="muted">Raumcode</div>
+        <div id="hlCode" class="big-code"></div>
+        <div class="small muted">Adresse für die Schülerinnen und Schüler:</div>
+        <div id="hlUrl" class="join-url"></div>
 
-    <div class="card">
-      <h3>Einstellungen</h3>
-      <label>Runden (jede Person zeichnet einmal pro Runde)</label>
-      <div class="seg" id="segRounds"></div>
-      <label>Zeit pro Bild</label>
-      <div class="seg" id="segTime"></div>
-      <label>Wortlisten</label>
-      <div id="listChecks"></div>
-      <label for="inCustom">Eigene Wörter (durch Komma getrennt)</label>
-      <textarea id="inCustom" placeholder="z. B. Binärzahl, Calliope, Cäsar-Scheibe"></textarea>
-      <p class="small muted" id="hlEstimate"></p>
-      <button id="btnStart" class="primary" style="width:100%">Spiel starten</button>
-      <p class="host-note">Lass diesen Tab während des Spiels geöffnet und im Vordergrund, am besten am Beamer. Er steuert das Spiel.</p>
+        <h3 style="margin-top:22px">Mitspielende: <span id="hlCount">0</span></h3>
+        <div id="hlPlayers" class="player-chips"></div>
+        <p class="small muted">Mit ✕ entfernst du einen unpassenden Namen (zweimal klicken).</p>
+      </div>
+
+      <div class="card">
+        <h3>Einstellungen</h3>
+        <label>Runden (jede Person zeichnet einmal pro Runde)</label>
+        <div class="seg" id="segRounds"></div>
+        <label>Zeit pro Bild</label>
+        <div class="seg" id="segTime"></div>
+        <label>Wortlisten</label>
+        <div id="listChecks"></div>
+        <label for="inCustom">Eigene Wörter (durch Komma getrennt)</label>
+        <textarea id="inCustom" maxlength="1500" placeholder="z. B. Binärzahl, Calliope, Cäsar-Scheibe"></textarea>
+        <p class="small muted" id="hlEstimate"></p>
+        <button id="btnStart" class="primary" style="width:100%">Spiel starten</button>
+        <p class="host-note">Lass diesen Tab während des Spiels geöffnet und im Vordergrund, am besten am Laptop oder Lehrer-PC am Beamer. Er steuert das Spiel.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -249,7 +270,7 @@
 <section id="scrLobby" class="center-wrap hidden">
   <div class="card start-card" style="text-align:center">
     <div class="muted">Raum</div>
-    <div id="plCode" class="big-code" style="font-size:52px"></div>
+    <div id="plCode" class="big-code" style="font-size:46px"></div>
     <h2>Hallo <span id="plName"></span>!</h2>
     <p>Gleich geht's los. Warte, bis die Lehrkraft das Spiel startet.</p>
     <div id="plPlayers" class="player-chips" style="justify-content:center"></div>
@@ -291,13 +312,13 @@
       <h3>Raten</h3>
       <div class="chat" id="gChat"></div>
       <form class="chat-form" id="gForm">
-        <input id="gInput" type="text" maxlength="40" autocomplete="off" placeholder="Dein Tipp …">
+        <input id="gInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Dein Tipp …">
         <button class="primary" type="submit">↵</button>
       </form>
       <div class="host-controls hidden" id="gHostCtl">
         <button id="btnSkip">⏭ Bild überspringen</button>
         <button id="btnEnd">🏁 Spiel beenden</button>
-        <div class="host-note">Spielleitung: Diesen Tab geöffnet lassen.</div>
+        <div class="host-note">Spielleitung: Diesen Tab geöffnet und im Vordergrund lassen.</div>
       </div>
     </div>
   </div>
@@ -312,12 +333,14 @@
     <div id="eHost" class="row hidden" style="justify-content:center; margin-top:20px">
       <button id="btnAgain" class="primary">Nochmal spielen</button>
       <button id="btnClose">Raum schließen</button>
+      <button id="btnLogout3">Abmelden</button>
     </div>
+    <p id="eHostNote" class="small muted hidden" style="margin-top:12px">„Raum schließen“ löscht alle Namen und Punkte sofort.</p>
     <p id="ePlayer" class="muted hidden" style="margin-top:18px">Danke fürs Mitspielen!</p>
   </div>
 </section>
 
-<!-- ======================= Hinweis (entfernt / geschlossen) ======================= -->
+<!-- ======================= Hinweis ======================= -->
 <section id="scrInfo" class="center-wrap hidden">
   <div class="card start-card" style="text-align:center">
     <h2 id="infoTitle"></h2>
@@ -328,24 +351,34 @@
 
 <script type="module">
 /* =====================================================================
-   1) FIREBASE-KONFIGURATION
-   Hier die Werte aus der Firebase-Konsole eintragen:
-   Projekteinstellungen → Allgemein → Meine Apps → Web-App → "Konfiguration".
-   Wichtig ist vor allem databaseURL (Realtime Database).
+   Montagsmaler – Version 2 (abgesichert)
+   - Nur die angemeldete Spielleitung kann Räume erstellen und steuern.
+   - Mitspielende bekommen automatisch eine unsichtbare anonyme Anmeldung
+     und können nur mit dem 6-stelligen Raumcode beitreten.
+   - Was wer lesen und schreiben darf, legen die Firebase-Regeln fest
+     (Datei "firebase-regeln.json", gilt allgemein für alle Anwendungen:
+     <bereich>/rooms/<CODE>/ mit meta, players, inbox, whispers, secret, live, kicked).
+     Die Seite selbst enthält keine Geheimnisse.
+   - Räume werden spätestens nach einem Tag gelöscht ("Raum schließen" sofort,
+     außerdem beim Erstellen eines neuen Raums und durch das Lösch-Skript).
    ===================================================================== */
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyDdN4urETtlTtndvd44FfuLmK0CAdT3BR8",
-  authDomain: "montags-maler.firebaseapp.com",
-  databaseURL: "https://montags-maler-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "montags-maler",
-  storageBucket: "montags-maler.firebasestorage.app",
-  messagingSenderId: "907604057544",
-  appId: "1:907604057544:web:807a1f877c3d611b7634fd"
-};
 
-/* =====================================================================
-   2) WORTLISTEN – hier könnt ihr Wörter ergänzen oder streichen.
-   ===================================================================== */
+/* 1) FIREBASE-KONFIGURATION (öffentlich, kein Geheimnis) */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD-DEB5UON2mWDQq8Yq9csF2M-2kmo4wds",
+  authDomain: "lukic-labs.firebaseapp.com",
+  databaseURL: "https://lukic-labs-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "lukic-labs",
+  storageBucket: "lukic-labs.firebasestorage.app",
+  messagingSenderId: "194702312104",
+  appId: "1:194702312104:web:c2a97cc0b7e8b7719fb89d"
+};
+// App Check (reCAPTCHA v3): Website-Schlüssel hier eintragen, sobald eingerichtet. Leer = aus.
+const RECAPTCHA_SITE_KEY = "";
+// Bereich in der Datenbank, in dem dieses Spiel seine Daten ablegt
+const AREA = "montagsmaler";
+
+/* 2) WORTLISTEN – hier könnt ihr Wörter ergänzen oder streichen. */
 const WORD_LISTS = {
   informatik: {
     label: "Computer & Informatik",
@@ -375,32 +408,40 @@ const WORD_LISTS = {
   }
 };
 
-/* =====================================================================
-   3) SPIELREGELN
-   ===================================================================== */
+/* 3) SPIELREGELN */
 const CHOOSE_SECONDS = 15;      // Zeit zum Auswählen des Wortes
 const REVEAL_SECONDS = 6;       // Anzeige der Lösung nach jedem Bild
 const POINTS_MAX = 300;         // Punkte bei sofortigem Erraten
 const POINTS_MIN = 50;          // Punkte bei Erraten in letzter Sekunde
 const DRAWER_POINTS = 50;       // Punkte für die zeichnende Person je richtigem Tipp
+const MAX_ROOM_AGE_MS = 24 * 60 * 60 * 1000;   // Räume werden nach spätestens einem Tag gelöscht
 
 /* =====================================================================
-   4) DATENBANK-SCHICHT
+   4) DATENBANK- UND ANMELDE-SCHICHT
    Zwei Varianten mit derselben Schnittstelle:
-   - Firebase Realtime Database (echter Einsatz)
-   - Probemodus über localStorage (nur Tabs im selben Browser)
+   - Firebase (echter Einsatz)
+   - Probemodus über localStorage (?probe, nur Tabs im selben Browser, ohne Regeln)
    ===================================================================== */
 const clean = v => v === undefined ? null : JSON.parse(JSON.stringify(v));
 
-async function makeFirebaseDB(config) {
+async function makeFirebase(config) {
   const base = "https://www.gstatic.com/firebasejs/10.12.2/";
-  const A = await import(base + "firebase-app.js");
-  const D = await import(base + "firebase-database.js");
+  const [A, D, Au] = await Promise.all([
+    import(base + "firebase-app.js"), import(base + "firebase-database.js"), import(base + "firebase-auth.js")
+  ]);
   const app = A.initializeApp(config);
+  if (RECAPTCHA_SITE_KEY) {
+    const AC = await import(base + "firebase-app-check.js");
+    AC.initializeAppCheck(app, { provider: new AC.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  }
   const db = D.getDatabase(app);
+  const auth = Au.getAuth(app);
+  // Warten, bis feststeht, ob dieses Gerät schon angemeldet ist
+  await new Promise(res => { const off = Au.onAuthStateChanged(auth, () => { off(); res(); }); });
   const R = p => D.ref(db, p);
   let offset = 0;
   D.onValue(R(".info/serverTimeOffset"), s => { offset = s.val() || 0; });
+  const logErr = e => console.warn("Firebase:", e && (e.code || e.message || e));
   return {
     now: () => Date.now() + offset,
     get: async p => (await D.get(R(p))).val(),
@@ -409,27 +450,41 @@ async function makeFirebaseDB(config) {
     remove: p => D.remove(R(p)),
     pushKey: p => D.push(R(p)).key,
     push: (p, v) => D.push(R(p), clean(v)),
-    onValue: (p, cb) => D.onValue(R(p), s => cb(s.val())),
-    onChildren(p, h, limit) {
+    onValue: (p, cb, onErr) => D.onValue(R(p), s => cb(s.val()), e => { logErr(e); if (onErr) onErr(e); }),
+    onChildren(p, h, limit, onErr) {
       const q = limit ? D.query(R(p), D.limitToLast(limit)) : R(p);
+      const err = e => { logErr(e); if (onErr) onErr(e); };
       const offs = [];
-      if (h.added) offs.push(D.onChildAdded(q, s => h.added(s.key, s.val())));
-      if (h.changed) offs.push(D.onChildChanged(q, s => h.changed(s.key, s.val())));
-      if (h.removed) offs.push(D.onChildRemoved(q, s => h.removed(s.key)));
+      if (h.added) offs.push(D.onChildAdded(q, s => h.added(s.key, s.val()), err));
+      if (h.changed) offs.push(D.onChildChanged(q, s => h.changed(s.key, s.val()), err));
+      if (h.removed) offs.push(D.onChildRemoved(q, s => h.removed(s.key), err));
       return () => offs.forEach(f => f());
     },
     onConnected: cb => D.onValue(R(".info/connected"), s => { if (s.val()) cb(); }),
-    onDisconnectUpdate: (p, v) => D.onDisconnect(R(p)).update(clean(v))
+    onDisconnectUpdate: (p, v) => D.onDisconnect(R(p)).update(clean(v)).catch(logErr),
+    // Anmeldung
+    user() { const u = auth.currentUser; return u ? { uid: u.uid, anon: u.isAnonymous } : null; },
+    async signInHost(email, pw) {
+      await Au.setPersistence(auth, Au.browserLocalPersistence);
+      await Au.signInWithEmailAndPassword(auth, email, pw);
+    },
+    async signInPlayer() {
+      if (auth.currentUser) return;
+      // pro Tab eine eigene anonyme Kennung, die ein Neuladen übersteht
+      await Au.setPersistence(auth, Au.browserSessionPersistence);
+      await Au.signInAnonymously(auth);
+    },
+    signOut: () => Au.signOut(auth)
   };
 }
 
 function makeLocalDB() {
-  const KEY = "montagsmaler_probemodus";
+  const KEY = "montagsmaler_probemodus_v2";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
   const save = t => { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (e) {} };
   const parts = p => p.split("/").filter(Boolean);
   const getAt = (t, p) => parts(p).reduce((o, k) => (o && typeof o === "object") ? o[k] : undefined, t);
-  const prune = o => {   // leere Objekte entfernen, wie Firebase
+  const prune = o => {
     if (!o || typeof o !== "object") return o;
     for (const k of Object.keys(o)) {
       o[k] = prune(o[k]);
@@ -445,7 +500,6 @@ function makeLocalDB() {
     }
     if (v === null || v === undefined) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = v;
   };
-  // Arrays wie Firebase: Objekte mit lückenlosen Zahl-Schlüsseln werden zu Arrays
   const fbVal = v => {
     if (v === undefined) return null;
     if (!v || typeof v !== "object") return v;
@@ -454,34 +508,30 @@ function makeLocalDB() {
     if (arr) return ks.sort((a, b) => a - b).map(k => fbVal(v[k]));
     const out = {}; for (const k of ks) out[k] = fbVal(v[k]); return out;
   };
-  const toTree = v => {   // Arrays als Objekte speichern
+  const toTree = v => {
     if (Array.isArray(v)) { const o = {}; v.forEach((x, i) => { if (x !== null && x !== undefined) o[i] = toTree(x); }); return o; }
     if (v && typeof v === "object") { const o = {}; for (const k in v) o[k] = toTree(v[k]); return o; }
     return v;
   };
-
   let tree = load();
   const listeners = new Set();
   const disconnectOps = [];
-  let seq = 0;
-
-  let notifying = false, pending = false;
-  function notify() {   // Rückrufe, die selbst schreiben, werden nachgeholt statt verschachtelt
+  let seq = 0, notifying = false, pending = false;
+  function notify() {
     if (notifying) { pending = true; return; }
     notifying = true;
     do { pending = false; for (const l of listeners) l.check(); } while (pending);
     notifying = false;
   }
-  function write(fn) {
-    const t = load(); fn(t); prune(t); save(t); tree = t; notify();
-  }
+  function write(fn) { const t = load(); fn(t); prune(t); save(t); tree = t; notify(); }
   window.addEventListener("storage", e => { if (e.key === KEY) { tree = load(); notify(); } });
   window.addEventListener("pagehide", () => {
-    if (disconnectOps.length) write(t => disconnectOps.forEach(([p, v]) => {
-      for (const k in v) setAt(t, p + "/" + k, toTree(v[k]));
-    }));
+    if (disconnectOps.length) write(t => disconnectOps.forEach(([p, v]) => { for (const k in v) setAt(t, p + "/" + k, toTree(v[k])); }));
   });
-
+  // Probe-Anmeldung: Spielleitung = "probe-host", Mitspielende = Kennung pro Tab
+  let user = null;
+  try { const u = sessionStorage.getItem("mm_probe_user"); if (u) user = JSON.parse(u); } catch (e) {}
+  const setUser = u => { user = u; try { sessionStorage.setItem("mm_probe_user", JSON.stringify(u)); } catch (e) {} };
   return {
     now: () => Date.now(),
     get: async p => fbVal(getAt(tree, p)),
@@ -514,7 +564,11 @@ function makeLocalDB() {
       return () => listeners.delete(l);
     },
     onConnected: cb => setTimeout(cb, 0),
-    onDisconnectUpdate: (p, v) => { disconnectOps.push([p, v]); }
+    onDisconnectUpdate: (p, v) => { disconnectOps.push([p, v]); },
+    user: () => user,
+    async signInHost() { setUser({ uid: "probe-host", anon: false }); },
+    async signInPlayer() { if (!user) setUser({ uid: "p" + Math.random().toString(36).slice(2, 10), anon: true }); },
+    async signOut() { user = null; try { sessionStorage.removeItem("mm_probe_user"); } catch (e) {} }
   };
 }
 
@@ -527,20 +581,30 @@ const store = {   // localStorage kann auf Schulrechnern gesperrt sein
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-const randId = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-const randCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => CODE_CHARS[b % CODE_CHARS.length]).join("");
+// Raumcodes: 6 Zeichen ohne leicht verwechselbare Zeichen (kein 0/O, 1/I/L)
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CODE_RE = /^[A-Z2-9]{6}$/;
+const randCode = () => {
+  const out = []; const buf = new Uint8Array(32);
+  while (out.length < 6) {
+    crypto.getRandomValues(buf);
+    for (const b of buf) { if (b < 248 && out.length < 6) out.push(CODE_CHARS[b % 31]); }   // ohne Verzerrung
+  }
+  return out.join("");
+};
+const normCode = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const isLetter = ch => /[A-Za-zÄÖÜäöüß]/.test(ch);
+// Spitznamen: nur Buchstaben, Ziffern, Leerzeichen und wenige Zeichen
+const cleanName = s => String(s).replace(/[^\p{L}\p{N} ._\-!?]/gu, "").replace(/\s+/g, " ").trim().slice(0, 14);
+const cleanText = s => String(s).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
 
-// Tipp vergleichbar machen: klein, Umlaute ausgeschrieben, nur Buchstaben und Ziffern
 function norm(s) {
   return String(s).toLowerCase()
     .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
     .replace(/[^a-z0-9]/g, "");
 }
-// Levenshtein-Abstand: Wie viele Buchstaben muss man ändern?
 function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -559,113 +623,159 @@ let DB = null;
 let isDemo = false;
 const S = {
   code: null, pid: null, name: null, isHost: false,
-  state: null, players: {}, settings: null,
-  unsub: []
+  state: null, players: {}, scores: {}, settings: null, secret: null,
+  unsub: [], ended: false
 };
-
 function show(id) {
   for (const s of document.querySelectorAll("body > section")) s.classList.add("hidden");
   $(id).classList.remove("hidden");
 }
-const roomPath = sub => `rooms/${S.code}${sub ? "/" + sub : ""}`;
+const roomPath = sub => `${AREA}/rooms/${S.code}${sub ? "/" + sub : ""}`;
+const hostKey = () => "mm2_host" + (isDemo ? "_probe" : "");
+const homeUrl = () => location.pathname + (isDemo ? "?probe" : "");
+
+function showInfo(title, text) {
+  S.ended = true;
+  S.unsub.forEach(f => { try { f(); } catch (e) {} }); S.unsub = [];
+  show("scrInfo"); $("infoTitle").textContent = title; $("infoText").textContent = text;
+}
+// Wird aufgerufen, wenn Firebase einen Zugriff ablehnt (z. B. Raum gelöscht oder entfernt)
+function lostRoom() {
+  if (S.ended || S.isHost) return;
+  showInfo("Spiel beendet", "Du bist nicht mehr im Raum. Danke fürs Mitspielen!");
+}
 
 /* =====================================================================
    7) START
    ===================================================================== */
 async function boot() {
   const params = new URLSearchParams(location.search);
-  const configured = FIREBASE_CONFIG.databaseURL && !FIREBASE_CONFIG.apiKey.includes("HIER");
-  if (params.has("probe") || !configured) {
-    if (!params.has("probe")) { show("scrSetup"); return; }
+  if (params.has("probe")) {
     DB = makeLocalDB(); isDemo = true; $("demoBanner").classList.remove("hidden");
   } else {
-    try { DB = await makeFirebaseDB(FIREBASE_CONFIG); }
+    try { DB = await makeFirebase(FIREBASE_CONFIG); }
     catch (e) {
+      console.warn(e);
       show("scrInfo"); $("infoTitle").textContent = "Keine Verbindung";
-      $("infoText").textContent = "Firebase konnte nicht geladen werden. Ist das Internet erreichbar?";
+      $("infoText").textContent = "Bitte prüfe das Internet und lade die Seite neu.";
+      $("btnInfoBack").textContent = "Neu laden";
       return;
     }
   }
-  if (params.get("raum")) $("inCode").value = params.get("raum").toUpperCase().slice(0, 4);
-  const savedName = store.get("mm_name"); if (savedName) $("inName").value = savedName;
-  const h = store.get("mm_host" + (isDemo ? "_probe" : ""));
-  if (h && h.code) {
-    const settings = await DB.get(`rooms/${h.code}/settings`);
-    if (settings && settings.hostKey === h.key) { $("resumeCode").textContent = h.code; $("resumeBox").classList.remove("hidden"); }
-  }
+  const code = normCode(params.get("raum") || params.get("room") || "");
+  if (code) $("inCode").value = code;
+  const savedName = store.get("mm_name"); if (savedName) $("inName").value = cleanName(savedName);
+  await renderHostArea();
   show("scrStart");
-  ($("inCode").value ? $("inName") : $("inCode")).focus();
+
+  // Nach dem Neuladen automatisch wieder in den Raum (nur im selben Tab)
+  let last = null;
+  try { last = JSON.parse(sessionStorage.getItem("mm2_player")); } catch (e) {}
+  const u = DB.user();
+  if (last && u && u.anon && last.code && (!code || code === last.code)) {
+    $("inCode").value = last.code; $("inName").value = last.name;
+    joinRoom(true);
+  } else {
+    ($("inCode").value ? $("inName") : $("inCode")).focus();
+  }
 }
 
-$("btnDemo").onclick = () => { location.search = "?probe"; };
-$("btnInfoBack").onclick = () => { location.href = location.pathname + (isDemo ? "?probe" : ""); };
-$("inCode").addEventListener("input", e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ""); });
+async function renderHostArea() {
+  const u = DB.user();
+  const isHost = u && !u.anon;
+  $("hostInfo").classList.toggle("hidden", !isHost);
+  $("resumeBox").classList.add("hidden");
+  if (!isHost) return;
+  const h = store.get(hostKey());
+  if (h && h.code) {
+    try {
+      const meta = await DB.get(`${AREA}/rooms/${h.code}/meta`);
+      if (meta) { $("resumeCode").textContent = h.code; $("resumeBox").classList.remove("hidden"); }
+      else store.del(hostKey());
+    } catch (e) { /* kein Zugriff: nichts anzeigen */ }
+  }
+}
+
+$("btnInfoBack").onclick = () => { location.href = homeUrl(); };
+$("inCode").addEventListener("input", e => { e.target.value = normCode(e.target.value); });
 $("inName").addEventListener("keydown", e => { if (e.key === "Enter") $("btnJoin").click(); });
 
 /* =====================================================================
    8) BEITRETEN (Schülerinnen und Schüler)
    ===================================================================== */
-$("btnJoin").onclick = async () => {
-  const code = $("inCode").value.trim().toUpperCase();
-  const name = $("inName").value.trim().replace(/\s+/g, " ").slice(0, 14);
+$("btnJoin").onclick = () => joinRoom(false);
+
+async function joinRoom(silent) {
+  const code = normCode($("inCode").value);
+  const name = cleanName($("inName").value);
+  const err = t => { if (!silent) $("startError").textContent = t; };
   $("startError").textContent = "";
-  if (code.length !== 4) { $("startError").textContent = "Der Raumcode hat 4 Buchstaben."; return; }
-  if (name.length < 2) { $("startError").textContent = "Bitte gib einen Spitznamen ein (mind. 2 Zeichen)."; return; }
+  if (!CODE_RE.test(code)) { err("Der Raumcode hat 6 Zeichen."); return; }
+  if (name.length < 2) { err("Bitte gib einen Spitznamen ein (mindestens 2 Zeichen)."); return; }
+  const u0 = DB.user();
+  if (u0 && !u0.anon) { err("Du bist hier als Spielleitung angemeldet. Zum Mitspielen bitte ein anderes Gerät nutzen."); return; }
   $("btnJoin").disabled = true;
   try {
-    const st = await DB.get(`rooms/${code}/state`);
-    if (!st) { $("startError").textContent = "Diesen Raum gibt es nicht. Prüfe den Code."; return; }
-    S.code = code; S.name = name; S.isHost = false;
-    // Spieler-ID pro Tab (sessionStorage), damit ein Neuladen den Punktestand behält
-    let pid = null;
-    try { pid = sessionStorage.getItem("mm_pid_" + code); } catch (e) {}
-    if (!pid) { pid = randId(10); try { sessionStorage.setItem("mm_pid_" + code, pid); } catch (e) {} }
-    S.pid = pid;
+    try { await DB.signInPlayer(); }
+    catch (e) { console.warn(e); err("Keine Verbindung – versuch es gleich nochmal."); return; }
+    const uid = DB.user().uid;
+    S.code = code; S.name = name; S.isHost = false; S.pid = uid;
+    let existing = null;
+    try { existing = await DB.get(roomPath("players/" + uid)); } catch (e) { /* noch kein Mitglied */ }
+    try {
+      await DB.set(roomPath("players/" + uid), {
+        name, online: true, joined: existing && existing.joined ? existing.joined : DB.now()
+      });
+    } catch (e) {
+      console.warn(e);
+      S.code = null;
+      try { sessionStorage.removeItem("mm2_player"); } catch (x) {}
+      err("Falscher Code – oder das Spiel ist schon vorbei.");
+      return;
+    }
     store.set("mm_name", name);
-    const existing = await DB.get(roomPath("players/" + pid));
-    if (existing && existing.kicked) { showInfo("Kein Zutritt", "Du wurdest aus diesem Raum entfernt."); return; }
-    await DB.set(roomPath("players/" + pid), {
-      name, online: true,
-      score: existing ? existing.score || 0 : 0,
-      joined: existing ? existing.joined : DB.now()
-    });
+    try { sessionStorage.setItem("mm2_player", JSON.stringify({ code, name })); } catch (e) {}
     DB.onConnected(() => {
-      DB.onDisconnectUpdate(roomPath("players/" + pid), { online: false });
-      DB.update(roomPath("players/" + pid), { online: true });
+      if (S.ended) return;
+      DB.onDisconnectUpdate(roomPath("players/" + uid), { online: false });
+      DB.update(roomPath("players/" + uid), { online: true }).catch(() => {});
     });
     subscribeRoom();
-  } catch (e) {
-    console.error(e); $("startError").textContent = "Verbindung fehlgeschlagen. Versuch es nochmal.";
   } finally { $("btnJoin").disabled = false; }
-};
-
-function showInfo(title, text) {
-  S.unsub.forEach(f => f()); S.unsub = [];
-  show("scrInfo"); $("infoTitle").textContent = title; $("infoText").textContent = text;
 }
 
 /* =====================================================================
-   9) RAUM ABONNIEREN (alle Ansichten)
+   9) RAUM ABONNIEREN
    ===================================================================== */
 function subscribeRoom() {
-  S.unsub.push(DB.onValue(roomPath("players"), v => { S.players = v || {}; onPlayers(); }));
-  S.unsub.push(DB.onValue(roomPath("settings"), v => { S.settings = v; if (S.isHost) renderHostLobby(); }));
+  S.ended = false;
+  const onErr = () => lostRoom();
+  S.unsub.push(DB.onValue(roomPath("players"), v => { S.players = v || {}; onPlayers(); }, onErr));
+  S.unsub.push(DB.onValue(roomPath("scores"), v => { S.scores = v || {}; renderScores(); if (S.state && S.state.phase === "end") renderEnd(); }, onErr));
   S.unsub.push(DB.onValue(roomPath("state"), v => {
-    if (!v) { if (!S.isHost) showInfo("Raum geschlossen", "Die Lehrkraft hat den Raum geschlossen."); return; }
+    if (!v) { if (!S.isHost) lostRoom(); return; }
     const prev = S.state; S.state = v; onState(prev);
-  }));
-  S.unsub.push(DB.onChildren(roomPath("chat"), { added: (k, m) => addChat(m) }, 40));
-  S.unsub.push(DB.onChildren(roomPath("strokes"), {
+  }, onErr));
+  S.unsub.push(DB.onChildren(roomPath("chat"), { added: (k, m) => addChat(m) }, 40, onErr));
+  if (!S.isHost) S.unsub.push(DB.onChildren(roomPath("whispers/" + S.pid), { added: (k, m) => addChat(m) }, 10, onErr));
+  S.unsub.push(DB.onChildren(roomPath("live/strokes"), {
     added: (k, v) => Canvas.put(k, v), changed: (k, v) => Canvas.put(k, v), removed: k => Canvas.del(k)
-  }));
+  }, 0, onErr));
 }
 
 function onPlayers() {
-  const me = S.players[S.pid];
-  if (!S.isHost && me && me.kicked) { showInfo("Entfernt", "Die Lehrkraft hat dich aus dem Raum entfernt."); return; }
+  if (!S.isHost && S.code && !S.players[S.pid] && S.state) { lostRoom(); return; }
   if (S.isHost) { Host.onPlayers(); renderHostLobby(); }
   renderLobby();
   renderScores();
+}
+
+// Das geheime Wort bekommt nur die zeichnende Person (die Regeln lassen es nur ihr zu lesen)
+async function loadSecret() {
+  const st = S.state;
+  if (S.isHost || !st || st.drawer !== S.pid || (st.phase !== "choosing" && st.phase !== "drawing")) { S.secret = null; return; }
+  try { S.secret = await DB.get(roomPath("secret")); } catch (e) { S.secret = null; }
+  if (S.state === st) renderGame();
 }
 
 function onState(prev) {
@@ -678,19 +788,17 @@ function onState(prev) {
   }
   if (st.phase === "end") { renderEnd(); show("scrEnd"); return; }
   show("scrGame");
-  if (!prev || prev.turnNo !== st.turnNo) { Draw.reset(); }
+  if (!prev || prev.turnNo !== st.turnNo) { Draw.reset(); S.secret = null; }
   renderGame();
+  if (!S.isHost && st.drawer === S.pid && (!prev || prev.turnNo !== st.turnNo || prev.phase !== st.phase)) loadSecret();
 }
 
 /* =====================================================================
    10) ANSICHTEN
    ===================================================================== */
 function playerList() {
-  return Object.entries(S.players)
-    .filter(([, p]) => !p.kicked)
-    .map(([id, p]) => ({ id, ...p }));
+  return Object.entries(S.players).map(([id, p]) => ({ id, ...p, score: S.scores[id] || 0 }));
 }
-
 function renderLobby() {
   if (S.isHost || !S.code) return;
   $("plCode").textContent = S.code;
@@ -699,13 +807,12 @@ function renderLobby() {
   for (const p of playerList().filter(p => p.online).sort((a, b) => a.joined - b.joined))
     box.append(el("span", "chip nokick", p.name));
 }
-
 function renderScores() {
   const ul = $("gScores"); if (!ul) return;
   ul.textContent = "";
   const st = S.state || {};
   const guessed = st.guessed || {};
-  const list = playerList().sort((a, b) => (b.score || 0) - (a.score || 0) || a.joined - b.joined);
+  const list = playerList().sort((a, b) => b.score - a.score || a.joined - b.joined);
   list.forEach((p, i) => {
     const li = el("li");
     if (p.id === S.pid) li.classList.add("me");
@@ -717,12 +824,11 @@ function renderScores() {
     if (st.drawer === p.id && (st.phase === "drawing" || st.phase === "choosing")) li.append(el("span", "badge", "✏️"));
     if (guessed[p.id]) li.append(el("span", "badge", "✓"));
     if (!p.online) li.append(el("span", "badge", "offline"));
-    li.append(el("span", "pts", String(p.score || 0)));
+    li.append(el("span", "pts", String(p.score)));
     if (S.isHost) li.append(kickButton(p.id));
     ul.append(li);
   });
 }
-
 function kickButton(pid) {
   const b = el("button", "kick", "✕");
   b.title = "Aus dem Raum entfernen";
@@ -732,35 +838,35 @@ function kickButton(pid) {
       setTimeout(() => { b.classList.remove("armed"); b.textContent = "✕"; }, 3000);
       return;
     }
-    DB.update(roomPath("players/" + pid), { kicked: true, online: false });
+    Host.kick(pid);
   };
   return b;
 }
-
 function renderHint() {
   const st = S.state, box = $("gHint");
   box.textContent = "";
   if (!st) return;
-  const iDraw = st.drawer === S.pid;
+  const iDraw = st.drawer === S.pid && !S.isHost;
   if (st.phase === "choosing") { box.append(el("span", "label", iDraw ? "Wähle ein Wort" : "Gleich geht's los …")); return; }
-  const text = (iDraw || st.phase === "reveal") ? st.word : st.hint;
+  const secretWord = iDraw && S.secret && S.secret.word;
+  const hostWord = S.isHost && Host.word();
+  const text = st.phase === "reveal" ? st.word : (secretWord || hostWord || st.hint);
   if (!text) return;
   if (iDraw && st.phase === "drawing") box.append(el("span", "label", "Du zeichnest:"));
+  if (S.isHost && st.phase === "drawing") box.append(el("span", "label", "Gesucht:"));
   for (const ch of text) box.append(ch === " " ? el("span", "gap") : el("span", "ch", ch));
-  if (!iDraw && st.phase === "drawing") {
+  if (!iDraw && !S.isHost && st.phase === "drawing") {
     const n = [...text].filter(c => c === "_" || isLetter(c)).length;
     box.append(el("span", "count", `(${n} Buchstaben)`));
   }
 }
-
 function renderGame() {
-  const st = S.state; if (!st) return;
+  const st = S.state; if (!st || st.phase === "lobby" || st.phase === "end") return;
   const drawerName = (S.players[st.drawer] || {}).name || "?";
   $("gRound").textContent = `Runde ${st.round} von ${st.rounds} · Bild ${st.turnInRound} von ${st.roundSize}`;
   renderHint();
   renderScores();
 
-  // Overlay über der Zeichenfläche
   const ov = $("gOverlay"); ov.textContent = ""; ov.classList.add("hidden");
   const iDraw = st.drawer === S.pid && !S.isHost;
   if (st.phase === "choosing") {
@@ -769,9 +875,12 @@ function renderGame() {
     if (iDraw) {
       box.append(el("h2", null, "Du bist dran! Was möchtest du zeichnen?"));
       const ch = el("div", "choices");
-      for (const w of st.choices || []) {
+      const choices = (S.secret && S.secret.choices) || [];
+      if (!choices.length) box.append(el("p", "muted", "Einen Moment …"));
+      for (const w of choices) {
         const b = el("button", "primary", w);
-        b.onclick = () => DB.set(roomPath("pick"), { turnNo: st.turnNo, word: w });
+        // Die Wahl geht als Nachricht an die Spielleitung (für andere nicht lesbar)
+        b.onclick = () => { DB.push(roomPath("inbox"), { pid: S.pid, t: DB.now(), kind: "pick", text: w, num: st.turnNo }).catch(() => {}); ch.querySelectorAll("button").forEach(x => x.disabled = true); };
         ch.append(b);
       }
       box.append(ch);
@@ -786,8 +895,7 @@ function renderGame() {
     const box = el("div");
     const reasons = { all: "Alle haben es erraten! 🎉", time: "Die Zeit ist um.", left: `${drawerName} ist nicht mehr da.`, skip: "Dieses Bild wurde übersprungen." };
     box.append(el("h2", null, reasons[st.reason] || ""));
-    box.append(el("div", null, "Das Wort war:"));
-    box.append(el("div", "word-reveal", st.word || "–"));
+    if (st.word) { box.append(el("div", null, "Das Wort war:")); box.append(el("div", "word-reveal", st.word)); }
     const pts = Object.entries(st.turnPts || {}).sort((a, b) => b[1] - a[1]);
     if (pts.length) {
       const ul = el("ul", "turn-pts");
@@ -796,17 +904,15 @@ function renderGame() {
         li.append(el("b", null, "+" + n)); ul.append(li);
       }
       box.append(ul);
-    } else box.append(el("p", "muted", "Niemand hat es erraten."));
+    } else if (st.word) box.append(el("p", "muted", "Niemand hat es erraten."));
     ov.append(box);
   }
 
-  // Werkzeuge nur für die zeichnende Person
   const canDraw = iDraw && st.phase === "drawing";
   $("gTools").classList.toggle("hidden", !canDraw);
   $("cv").classList.toggle("can-draw", canDraw);
   if (!canDraw) Draw.stop();
 
-  // Eingabefeld
   const inp = $("gInput"), guessedMe = (st.guessed || {})[S.pid];
   $("gForm").classList.toggle("hidden", S.isHost);
   $("gHostCtl").classList.toggle("hidden", !S.isHost);
@@ -816,22 +922,20 @@ function renderGame() {
   if (!inp.disabled && !S.isHost && document.activeElement === document.body && st.phase === "drawing") inp.focus();
 }
 
-// Timer läuft lokal, berechnet aus der gemeinsamen Endzeit
 setInterval(() => {
   const st = S.state, t = $("gTimer");
-  if (!st || !st.endsAt || st.phase === "lobby" || st.phase === "end") { t.textContent = "–"; t.classList.remove("low"); return; }
+  if (!DB || !st || !st.endsAt || st.phase === "lobby" || st.phase === "end") { t.textContent = "–"; t.classList.remove("low"); return; }
   const left = Math.max(0, Math.ceil((st.endsAt - DB.now()) / 1000));
   t.textContent = st.phase === "reveal" ? "⏸" : left + " s";
   t.classList.toggle("low", st.phase === "drawing" && left <= 10);
 }, 250);
 
-// Chat / Tipps
 function addChat(m) {
-  if (!m || (m.to && m.to !== S.pid && !S.isHost)) return;
+  if (!m || typeof m.t !== "string") return;
   const box = $("gChat");
-  const d = el("div", "msg " + (m.k || ""));
+  const d = el("div", "msg " + (["guess", "system", "correct", "close", "reveal"].includes(m.k) ? m.k : ""));
   if (m.k === "guess" && m.n) d.append(el("span", "who", m.n + ":"));
-  d.append(el("span", null, m.t));
+  d.append(el("span", null, m.t));   // immer nur als Text, nie als HTML
   box.append(d);
   while (box.children.length > 60) box.firstChild.remove();
   box.scrollTop = box.scrollHeight;
@@ -839,57 +943,59 @@ function addChat(m) {
 let lastSend = 0;
 $("gForm").addEventListener("submit", e => {
   e.preventDefault();
-  const inp = $("gInput"), text = inp.value.trim().slice(0, 40);
+  const inp = $("gInput"), text = cleanText(inp.value);
   if (!text || inp.disabled || Date.now() - lastSend < 700) return;
   lastSend = Date.now();
-  DB.push(roomPath("inbox"), { pid: S.pid, text });
+  DB.push(roomPath("inbox"), { pid: S.pid, text, t: DB.now() }).catch(() => {});
   inp.value = "";
 });
 
 function renderEnd() {
-  const list = playerList().sort((a, b) => (b.score || 0) - (a.score || 0));
+  const list = playerList().sort((a, b) => b.score - a.score);
   const pod = $("ePodium"); pod.textContent = "";
   [[1, "p2"], [0, "p1"], [2, "p3"]].forEach(([i, cls]) => {
     const p = list[i]; if (!p) return;
     const d = el("div", "place " + cls);
     d.append(el("div", "pname", p.name));
-    d.append(el("div", "ppts", (p.score || 0) + " Punkte"));
+    d.append(el("div", "ppts", p.score + " Punkte"));
     d.append(el("div", "block", String(i + 1)));
     pod.append(d);
   });
   const ol = $("eRanking"); ol.textContent = "";
   list.forEach((p, i) => {
-    const li = el("li"); li.append(el("span", null, `${i + 1}. ${p.name}`)); li.append(el("b", null, String(p.score || 0)));
+    const li = el("li"); li.append(el("span", null, `${i + 1}. ${p.name}`)); li.append(el("b", null, String(p.score)));
     ol.append(li);
   });
   $("eHost").classList.toggle("hidden", !S.isHost);
+  $("eHostNote").classList.toggle("hidden", !S.isHost);
   $("ePlayer").classList.toggle("hidden", S.isHost);
 }
 
 /* =====================================================================
    11) ZEICHENFLÄCHE
-   Jeder Strich wird in Firebase gespeichert: {c: Farbe, w: Breite, p: [[x,y,x,y,…], …]}
-   Die Punkte kommen in kleinen Paketen dazu, damit alle live mitsehen.
-   Füllen wird als {f: 1, c, x, y} gespeichert.
+   Liegt unter live/strokes (nur die zeichnende Person darf dort schreiben).
+   Strich: {c: Farbe, w: Breite, p: [[x,y,x,y,…], …]} – Füllen: {f: 1, c, x, y}
    ===================================================================== */
 const Canvas = (() => {
   const cv = $("cv"), ctx = cv.getContext("2d", { willReadFrequently: true });
   const strokes = new Map(); const drawn = new Map();
   let lastKey = "", redrawPending = false;
   const scheduleRedraw = () => { if (!redrawPending) { redrawPending = true; setTimeout(() => { redrawPending = false; redraw(); }, 0); } };
+  const COLOR_RE = /^#[0-9a-f]{6}$/;
   const flat = p => {
     if (!p) return [];
     const chunks = Array.isArray(p) ? p : Object.keys(p).sort((a, b) => a - b).map(k => p[k]);
-    return chunks.filter(Boolean).flat();
+    return chunks.filter(Array.isArray).flat().filter(n => typeof n === "number");
   };
   function clear() { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); }
   function drawOne(k) {
-    const s = strokes.get(k); if (!s) return;
+    const s = strokes.get(k); if (!s || !COLOR_RE.test(s.c)) return;
     if (s.f) { if (!drawn.get(k)) { floodFill(s.x, s.y, s.c); drawn.set(k, 1); } return; }
-    const pts = flat(s.p), n = pts.length / 2, from = drawn.get(k) || 0;
+    const w = Math.min(60, Math.max(1, +s.w || 4));
+    const pts = flat(s.p), n = Math.floor(pts.length / 2), from = drawn.get(k) || 0;
     if (n === 0 || from >= n) return;
-    ctx.strokeStyle = ctx.fillStyle = s.c; ctx.lineWidth = s.w; ctx.lineCap = ctx.lineJoin = "round";
-    if (from === 0) { ctx.beginPath(); ctx.arc(pts[0], pts[1], s.w / 2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = ctx.fillStyle = s.c; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = "round";
+    if (from === 0) { ctx.beginPath(); ctx.arc(pts[0], pts[1], w / 2, 0, Math.PI * 2); ctx.fill(); }
     if (n > 1) {
       ctx.beginPath();
       const start = Math.max(1, from);
@@ -907,10 +1013,9 @@ const Canvas = (() => {
   }
   function floodFill(x0, y0, color) {
     x0 = Math.round(x0); y0 = Math.round(y0);
-    if (x0 < 0 || y0 < 0 || x0 >= cv.width || y0 >= cv.height) return;
+    if (!(x0 >= 0 && y0 >= 0 && x0 < cv.width && y0 < cv.height)) return;
     const W = cv.width, H = cv.height, img = ctx.getImageData(0, 0, W, H), d = img.data;
-    const tmp = document.createElement("canvas").getContext("2d"); tmp.fillStyle = color; tmp.fillRect(0, 0, 1, 1);
-    const [fr, fg, fb] = tmp.getImageData(0, 0, 1, 1).data;
+    const fr = parseInt(color.slice(1, 3), 16), fg = parseInt(color.slice(3, 5), 16), fb = parseInt(color.slice(5, 7), 16);
     const i0 = (y0 * W + x0) * 4, tr = d[i0], tg = d[i0 + 1], tb = d[i0 + 2];
     const TOL = 90;
     const match = i => Math.abs(d[i] - tr) + Math.abs(d[i + 1] - tg) + Math.abs(d[i + 2] - tb) <= TOL;
@@ -933,20 +1038,21 @@ const Canvas = (() => {
   clear();
   return {
     put(k, v) {
+      if (!v || typeof v !== "object") return;
       strokes.set(k, v);
       if (redrawPending) return;
       if (k >= lastKey) { lastKey = k; drawOne(k); } else scheduleRedraw();
     },
     del(k) { strokes.delete(k); drawn.delete(k); scheduleRedraw(); },
-    resetAll() { strokes.clear(); redraw(); },
+    keys: () => [...strokes.keys()],
     toCanvas(e) {
       const r = cv.getBoundingClientRect();
-      return [Math.round((e.clientX - r.left) * cv.width / r.width), Math.round((e.clientY - r.top) * cv.height / r.height)];
+      const x = Math.round((e.clientX - r.left) * cv.width / r.width), y = Math.round((e.clientY - r.top) * cv.height / r.height);
+      return [Math.min(cv.width, Math.max(0, x)), Math.min(cv.height, Math.max(0, y))];
     }
   };
 })();
 
-/* Eingabe der zeichnenden Person */
 const COLORS = ["#000000", "#7a7a7a", "#ffffff", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1b5e20",
   "#4fc3f7", "#1e5bd8", "#8e24aa", "#f48fb1", "#8d5524", "#ffcc99"];
 const SIZES = [4, 10, 22, 40];
@@ -955,8 +1061,6 @@ const Draw = (() => {
   let color = "#000000", size = 10, tool = "pen";
   let cur = null, buf = [], chunk = 0, lastPt = null, timer = null;
   const myKeys = [];
-
-  // Werkzeugleiste aufbauen
   for (const c of COLORS) {
     const b = el("button", "swatch"); b.style.background = c; b.title = c; b.dataset.c = c;
     b.onclick = () => { color = c; if (tool === "eraser") tool = "pen"; ui(); };
@@ -975,25 +1079,25 @@ const Draw = (() => {
     for (const b of document.querySelectorAll("[data-tool]")) b.classList.toggle("on", b.dataset.tool === tool);
   }
   ui();
-
   const allowed = () => S.state && S.state.phase === "drawing" && S.state.drawer === S.pid && !S.isHost;
+  const quiet = p => { if (p && p.catch) p.catch(() => {}); };
   function flush() {
     if (!cur || !buf.length) return;
-    DB.set(roomPath(`strokes/${cur}/p/${chunk}`), buf); chunk++; buf = [];
+    quiet(DB.set(roomPath(`live/strokes/${cur}/p/${chunk}`), buf)); chunk++; buf = [];
   }
   cv.addEventListener("pointerdown", e => {
     if (!allowed()) return;
     e.preventDefault();
     const [x, y] = Canvas.toCanvas(e);
     if (tool === "fill") {
-      const k = DB.pushKey(roomPath("strokes")); myKeys.push(k);
-      DB.set(roomPath("strokes/" + k), { f: 1, c: color, x, y });
+      const k = DB.pushKey(roomPath("live/strokes")); myKeys.push(k);
+      quiet(DB.set(roomPath("live/strokes/" + k), { f: 1, c: color, x, y }));
       return;
     }
     cv.setPointerCapture(e.pointerId);
-    cur = DB.pushKey(roomPath("strokes")); myKeys.push(cur);
+    cur = DB.pushKey(roomPath("live/strokes")); myKeys.push(cur);
     chunk = 1; buf = []; lastPt = [x, y];
-    DB.set(roomPath("strokes/" + cur), { c: tool === "eraser" ? "#ffffff" : color, w: tool === "eraser" ? Math.max(size, 22) : size, p: [[x, y]] });
+    quiet(DB.set(roomPath("live/strokes/" + cur), { c: tool === "eraser" ? "#ffffff" : color, w: tool === "eraser" ? Math.max(size, 22) : size, p: [[x, y]] }));
     timer = setInterval(flush, 45);
   });
   cv.addEventListener("pointermove", e => {
@@ -1003,35 +1107,38 @@ const Draw = (() => {
       const [x, y] = Canvas.toCanvas(ev);
       if (Math.hypot(x - lastPt[0], y - lastPt[1]) < 3) continue;
       buf.push(x, y); lastPt = [x, y];
+      if (buf.length >= 200) flush();   // höchstens 100 Punkte pro Paket
     }
   });
   const end = () => { if (!cur) return; flush(); clearInterval(timer); cur = null; };
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
-
-  $("btnUndo").onclick = () => { if (!allowed() || !myKeys.length) return; DB.remove(roomPath("strokes/" + myKeys.pop())); };
-  $("btnClear").onclick = () => { if (!allowed()) return; myKeys.length = 0; DB.remove(roomPath("strokes")); };
-
-  return {
-    stop: end,
-    reset() { end(); myKeys.length = 0; color = "#000000"; size = 10; tool = "pen"; ui(); }
+  $("btnUndo").onclick = () => { if (!allowed() || !myKeys.length) return; quiet(DB.remove(roomPath("live/strokes/" + myKeys.pop()))); };
+  $("btnClear").onclick = () => {
+    if (!allowed()) return;
+    myKeys.length = 0;
+    const upd = {}; for (const k of Canvas.keys()) upd[k] = null;   // jeden Strich einzeln löschen (so erlauben es die Regeln)
+    if (Object.keys(upd).length) quiet(DB.update(roomPath("live/strokes"), upd));
   };
+  return { stop: end, reset() { end(); myKeys.length = 0; color = "#000000"; size = 10; tool = "pen"; ui(); } };
 })();
 
 /* =====================================================================
-   12) SPIELLEITUNG (läuft nur im Tab der Lehrkraft)
-   Der Tab der Lehrkraft ist der "Schiedsrichter": Er wählt die Wörter,
+   12) SPIELLEITUNG
+   Der Tab der Lehrkraft ist der Schiedsrichter: Er wählt die Wörter,
    prüft die Tipps, vergibt Punkte und steuert die Zeit.
    ===================================================================== */
 const Host = (() => {
-  let HS = null;            // Spielzustand (wird in Firebase gespeichert)
-  let scores = {};          // Punktestand
-  let used = new Set();     // schon verwendete Wörter
-  let revealed = [];        // aufgedeckte Buchstaben
+  let HS = null;            // öffentlicher Spielzustand
+  let SECRET = null;        // { choices, word } – nur Spielleitung und zeichnende Person
+  let scores = {};
+  let used = new Set();
+  let revealed = [];
   let tick = null;
-
-  const writeState = () => DB.set(roomPath("state"), HS);
-  const sys = (t, k = "system") => DB.push(roomPath("chat"), { k, t });
+  const quiet = p => { if (p && p.catch) p.catch(e => console.warn("Firebase:", e && (e.code || e))); return p; };
+  const writeState = () => quiet(DB.set(roomPath("state"), HS));
+  const writeSecret = () => quiet(DB.set(roomPath("secret"), SECRET));
+  const sys = (t, k = "system") => quiet(DB.push(roomPath("chat"), { k, t }));
   const pname = pid => (S.players[pid] || {}).name || "?";
   const activeIds = () => playerList().filter(p => p.online).sort((a, b) => a.joined - b.joined).map(p => p.id);
 
@@ -1039,7 +1146,7 @@ const Host = (() => {
     const s = S.settings || {};
     let pool = [];
     for (const key of s.lists || []) if (WORD_LISTS[key]) pool.push(...WORD_LISTS[key].words);
-    pool.push(...String(s.custom || "").split(/[,;\n]/).map(w => w.trim()).filter(w => w.length > 1 && w.length < 30));
+    pool.push(...String(s.custom || "").split(/[,;\n]/).map(w => cleanText(w)).filter(w => w.length > 1 && w.length < 30));
     pool = [...new Set(pool)];
     if (!pool.length) pool = WORD_LISTS.allgemein.words.slice();
     return pool;
@@ -1048,46 +1155,61 @@ const Host = (() => {
     const pool = wordPool();
     let fresh = pool.filter(w => !used.has(w));
     if (fresh.length < 3) { used.clear(); fresh = pool.slice(); }
-    const c = shuffle(fresh).slice(0, 3);
-    return c;
+    return shuffle(fresh).slice(0, 3);
+  }
+
+  async function cleanupOldRooms() {
+    try {
+      const rooms = await DB.get(`${AREA}/rooms`) || {};
+      const limit = DB.now() - MAX_ROOM_AGE_MS;
+      for (const [code, room] of Object.entries(rooms)) {
+        const created = room && room.meta && room.meta.created;
+        if (!created || created < limit) await DB.remove(`${AREA}/rooms/${code}`);
+      }
+    } catch (e) { console.warn("Aufräumen nicht möglich:", e && (e.code || e)); }
   }
 
   async function create() {
+    await cleanupOldRooms();
     let code;
-    for (let i = 0; i < 20; i++) { code = randCode(); if (!(await DB.get(`rooms/${code}/state`))) break; }
-    const key = randId(16);
-    S.code = code; S.isHost = true; S.pid = "host";
-    await DB.set(`rooms/${code}`, {
-      settings: { hostKey: key, rounds: 1, seconds: 80, lists: ["informatik", "winter", "allgemein"], custom: "", created: DB.now() },
+    for (let i = 0; i < 20; i++) { code = randCode(); if (!(await DB.get(`${AREA}/rooms/${code}/meta`))) break; }
+    S.code = code; S.isHost = true; S.pid = DB.user().uid;
+    await DB.set(`${AREA}/rooms/${code}`, {
+      meta: { host: S.pid, created: DB.now() },
+      settings: { rounds: 1, seconds: 80, lists: ["informatik", "winter", "allgemein"], custom: "" },
       state: { phase: "lobby" }
     });
-    store.set("mm_host" + (isDemo ? "_probe" : ""), { code, key });
+    store.set(hostKey(), { code });
+    HS = { phase: "lobby" }; SECRET = null; scores = {};
     start();
   }
   async function resume() {
-    const h = store.get("mm_host" + (isDemo ? "_probe" : ""));
-    S.code = h.code; S.isHost = true; S.pid = "host";
-    HS = await DB.get(roomPath("state"));
-    const pl = await DB.get(roomPath("players")) || {};
-    scores = {}; for (const id in pl) scores[id] = pl[id].score || 0;
-    if (HS && HS.word && HS.phase === "drawing") revealed = [...HS.word].map((c, i) => HS.hint && HS.hint[i] === c && isLetter(c) ? i : -1).filter(i => i >= 0);
+    const h = store.get(hostKey());
+    S.code = h.code; S.isHost = true; S.pid = DB.user().uid;
+    HS = await DB.get(roomPath("state")) || { phase: "lobby" };
+    SECRET = await DB.get(roomPath("secret"));
+    scores = await DB.get(roomPath("scores")) || {};
+    if (HS.phase === "drawing" && SECRET && SECRET.word && HS.hint)
+      revealed = [...SECRET.word].map((c, i) => HS.hint[i] === c && isLetter(c) ? i : -1).filter(i => i >= 0);
     start();
   }
   function start() {
     subscribeRoom();
-    S.unsub.push(DB.onChildren(roomPath("inbox"), { added: (k, m) => { DB.remove(roomPath("inbox/" + k)); onGuess(m); } }));
-    S.unsub.push(DB.onValue(roomPath("pick"), v => onPick(v)));
+    S.unsub.push(DB.onValue(roomPath("settings"), v => { S.settings = v; renderHostLobby(); }));
+    S.unsub.push(DB.onChildren(roomPath("inbox"), { added: (k, m) => { quiet(DB.remove(roomPath("inbox/" + k))); onGuess(m); } }));
     clearInterval(tick); tick = setInterval(loop, 250);
-    show("scrHostLobby");
+    show(HS && HS.phase === "end" ? "scrEnd" : HS && HS.phase !== "lobby" ? "scrGame" : "scrHostLobby");
     renderHostLobby();
   }
 
-  function startGame() {
+  function resetScores() {
     scores = {};
-    for (const id of Object.keys(S.players)) { scores[id] = 0; }
-    const upd = {}; for (const id of Object.keys(S.players)) upd[id + "/score"] = 0;
-    if (Object.keys(upd).length) DB.update(roomPath("players"), upd);
-    DB.remove(roomPath("chat"));
+    quiet(DB.remove(roomPath("scores")));
+  }
+
+  function startGame() {
+    resetScores();
+    quiet(DB.remove(roomPath("chat")));
     used.clear();
     const s = S.settings;
     HS = { phase: "lobby", round: 1, rounds: s.rounds, seconds: s.seconds, turnNo: 0, queue: activeIds(), turnInRound: 0 };
@@ -1107,54 +1229,58 @@ const Host = (() => {
       HS.round++; q = activeIds(); HS.roundSize = q.length; HS.turnInRound = 0;
       sys(`Runde ${HS.round} beginnt!`);
     }
-    DB.remove(roomPath("strokes")); DB.remove(roomPath("pick"));
+    quiet(DB.remove(roomPath("live/strokes")));
     revealed = [];
+    SECRET = { choices: pickChoices(), word: null };
     Object.assign(HS, {
-      phase: "choosing", drawer, queue: q, turnNo: HS.turnNo + 1, turnInRound: HS.turnInRound + 1,
-      choices: pickChoices(), word: null, hint: null, guessed: null, turnPts: null, reason: null,
+      phase: "choosing", drawer, active: drawer, queue: q, turnNo: HS.turnNo + 1, turnInRound: HS.turnInRound + 1,
+      word: null, hint: null, guessed: null, turnPts: null, reason: null,
       endsAt: DB.now() + CHOOSE_SECONDS * 1000
     });
+    writeSecret();      // zuerst das Geheimnis, dann der Zustand
     writeState();
     sys(`✏️ ${pname(drawer)} ist dran.`);
   }
 
   function onPick(v) {
     if (!v || !HS || HS.phase !== "choosing" || v.turnNo !== HS.turnNo) return;
-    if (!(HS.choices || []).includes(v.word)) return;
+    if (!SECRET || !(SECRET.choices || []).includes(v.word)) return;
     startDrawing(v.word);
   }
   function startDrawing(word) {
     used.add(word);
-    Object.assign(HS, { phase: "drawing", word, hint: makeHint(word, []), endsAt: DB.now() + HS.seconds * 1000, startedAt: DB.now(), guessed: {}, turnPts: {} });
+    SECRET = { ...SECRET, word };
+    writeSecret();
+    Object.assign(HS, { phase: "drawing", hint: makeHint(word, []), endsAt: DB.now() + HS.seconds * 1000, guessed: {}, turnPts: {} });
     revealed = [];
     writeState();
   }
-
   function endTurn(reason) {
-    Object.assign(HS, { phase: "reveal", reason, endsAt: DB.now() + REVEAL_SECONDS * 1000, hint: HS.word });
+    const word = (SECRET && SECRET.word) || null;
+    Object.assign(HS, { phase: "reveal", reason, endsAt: DB.now() + REVEAL_SECONDS * 1000, word, hint: word });
     writeState();
-    if (HS.word) sys(`Das Wort war: ${HS.word}`, "reveal");
+    if (word) sys(`Das Wort war: ${word}`, "reveal");
   }
-
   function endGame() {
-    HS = { ...HS, phase: "end", endsAt: null };
+    HS = { ...HS, phase: "end", endsAt: null, active: null, word: HS.word || null };
     writeState();
   }
-
   function addPoints(pid, n) {
-    scores[pid] = (scores[pid] || (S.players[pid] || {}).score || 0) + n;
-    DB.set(roomPath(`players/${pid}/score`), scores[pid]);
+    scores[pid] = (scores[pid] || 0) + n;
+    quiet(DB.set(roomPath(`scores/${pid}`), scores[pid]));
     HS.turnPts = HS.turnPts || {};
     HS.turnPts[pid] = (HS.turnPts[pid] || 0) + n;
   }
-
   function onGuess(m) {
-    if (!m || !HS) return;
+    if (!m || !HS || typeof m.pid !== "string") return;
+    if (m.kind === "pick") { if (m.pid === HS.drawer) onPick({ turnNo: m.num, word: m.text }); return; }
     const p = S.players[m.pid];
-    if (!p || p.kicked) return;
-    const text = String(m.text || "").slice(0, 40);
-    if (HS.phase === "drawing" && m.pid !== HS.drawer && !(HS.guessed || {})[m.pid]) {
-      const g = norm(text), w = norm(HS.word);
+    if (!p) return;
+    const text = cleanText(m.text || "");
+    if (!text) return;
+    const word = SECRET && SECRET.word;
+    if (HS.phase === "drawing" && word && m.pid !== HS.drawer && !(HS.guessed || {})[m.pid]) {
+      const g = norm(text), w = norm(word);
       if (g === w || (w.length >= 3 && g.includes(w))) {
         const frac = Math.max(0, (HS.endsAt - DB.now()) / (HS.seconds * 1000));
         addPoints(m.pid, Math.round(POINTS_MIN + (POINTS_MAX - POINTS_MIN) * frac));
@@ -1165,30 +1291,30 @@ const Host = (() => {
         return;
       }
       if (g.length >= 3 && (lev(g, w) <= 1 || (w.length >= 7 && lev(g, w) <= 2))) {
-        DB.push(roomPath("chat"), { k: "close", to: m.pid, t: `„${text}“ ist knapp dran!` });
+        quiet(DB.push(roomPath("whispers/" + m.pid), { k: "close", t: `„${text}“ ist knapp dran!` }));
         return;
       }
     }
     if (HS.phase === "drawing" && (m.pid === HS.drawer || (HS.guessed || {})[m.pid])) return;
-    DB.push(roomPath("chat"), { k: "guess", n: p.name, t: text });
+    quiet(DB.push(roomPath("chat"), { k: "guess", n: p.name, t: text }));
   }
-
   function loop() {
     if (!HS || !S.isHost) return;
     const now = DB.now();
-    const drawerGone = HS.drawer && (!S.players[HS.drawer] || !S.players[HS.drawer].online || S.players[HS.drawer].kicked);
+    const drawerGone = HS.drawer && (!S.players[HS.drawer] || !S.players[HS.drawer].online);
     if (HS.phase === "choosing") {
       if (drawerGone) return endTurn("left");
-      if (now > HS.endsAt) startDrawing((HS.choices || ["Haus"])[Math.floor(Math.random() * (HS.choices || [1]).length)]);
+      if (now > HS.endsAt) { const c = (SECRET && SECRET.choices) || ["Haus"]; startDrawing(c[Math.floor(Math.random() * c.length)]); }
     } else if (HS.phase === "drawing") {
       if (drawerGone) return endTurn("left");
+      const word = SECRET && SECRET.word; if (!word) return;
       const frac = 1 - (HS.endsAt - now) / (HS.seconds * 1000);
-      const letters = [...HS.word].map((c, i) => isLetter(c) ? i : -1).filter(i => i >= 0);
+      const letters = [...word].map((c, i) => isLetter(c) ? i : -1).filter(i => i >= 0);
       const target = letters.length >= 4 ? (frac > .75 && letters.length >= 6 ? 2 : frac > .5 ? 1 : 0) : 0;
       if (revealed.length < target) {
         const hidden = letters.filter(i => !revealed.includes(i));
         revealed.push(hidden[Math.floor(Math.random() * hidden.length)]);
-        HS.hint = makeHint(HS.word, revealed); writeState();
+        HS.hint = makeHint(word, revealed); writeState();
       }
       if (now > HS.endsAt) return endTurn("time");
       const guessers = activeIds().filter(id => id !== HS.drawer);
@@ -1200,22 +1326,30 @@ const Host = (() => {
 
   return {
     create, resume, startGame, endTurn, endGame,
-    onPlayers() { for (const id in S.players) if (!(id in scores)) scores[id] = S.players[id].score || 0; },
+    word: () => SECRET && SECRET.word,
+    onPlayers() {},
     get state() { return HS; },
+    kick(pid) {
+      // erst sperren, dann den Eintrag entfernen – danach kann die Person nicht wieder beitreten
+      quiet(DB.set(roomPath("kicked/" + pid), true));
+      quiet(DB.remove(roomPath("players/" + pid)));
+      quiet(DB.remove(roomPath("scores/" + pid)));
+    },
     again() {
-      HS = { phase: "lobby" }; writeState();
-      const upd = {}; for (const id of Object.keys(S.players)) upd[id + "/score"] = 0;
-      if (Object.keys(upd).length) DB.update(roomPath("players"), upd);
-      DB.remove(roomPath("chat")); DB.remove(roomPath("strokes"));
+      HS = { phase: "lobby" }; SECRET = null; writeState(); quiet(DB.remove(roomPath("secret")));
+      resetScores();
+      quiet(DB.remove(roomPath("chat"))); quiet(DB.remove(roomPath("live/strokes"))); quiet(DB.remove(roomPath("whispers")));
     },
     async close() {
       clearInterval(tick);
       const code = S.code;
+      S.ended = true;
       S.unsub.forEach(f => f()); S.unsub = [];
-      await DB.remove(`rooms/${code}`);
-      store.del("mm_host" + (isDemo ? "_probe" : ""));
-      location.href = location.pathname + (isDemo ? "?probe" : "");
-    }
+      try { await DB.remove(`${AREA}/rooms/${code}`); } catch (e) { console.warn(e); }
+      store.del(hostKey());
+      location.href = homeUrl();
+    },
+    stop() { clearInterval(tick); }
   };
 })();
 
@@ -1232,7 +1366,7 @@ function renderHostLobby() {
   const s = S.settings;
   $("hlCode").textContent = S.code;
   $("hlUrl").textContent = location.origin + location.pathname + "?" + (isDemo ? "probe&" : "") + "raum=" + S.code;
-  const setS = (k, v) => DB.update(roomPath("settings"), { [k]: v });
+  const setS = (k, v) => DB.update(roomPath("settings"), { [k]: v }).catch(() => {});
   seg("segRounds", [1, 2, 3], s.rounds, v => setS("rounds", v));
   seg("segTime", [60, 80, 100, 120], s.seconds, v => setS("seconds", v), v => v + " s");
   const lc = $("listChecks");
@@ -1242,11 +1376,10 @@ function renderHostLobby() {
       cb.onchange = () => setS("lists", [...lc.querySelectorAll("input:checked")].map(x => x.dataset.key));
       lab.append(cb, document.createTextNode(`${L.label} (${L.words.length})`)); lc.append(lab);
     }
-    $("inCustom").addEventListener("change", e => setS("custom", e.target.value));
+    $("inCustom").addEventListener("change", e => setS("custom", String(e.target.value).slice(0, 1500)));
   }
   for (const cb of lc.querySelectorAll("input")) cb.checked = (s.lists || []).includes(cb.dataset.key);
   if (document.activeElement !== $("inCustom")) $("inCustom").value = s.custom || "";
-
   const players = playerList().filter(p => p.online).sort((a, b) => a.joined - b.joined);
   $("hlCount").textContent = players.length;
   const box = $("hlPlayers"); box.textContent = "";
@@ -1256,7 +1389,44 @@ function renderHostLobby() {
   $("btnStart").disabled = players.length < 2;
 }
 
-$("btnCreate").onclick = () => Host.create();
+/* Anmeldung der Spielleitung */
+$("btnCreate").onclick = async () => {
+  const u = DB.user();
+  if (u && !u.anon) { $("btnCreate").disabled = true; try { await Host.create(); } catch (e) { console.warn(e); $("startError").textContent = "Das hat nicht geklappt – versuch es gleich nochmal."; } finally { $("btnCreate").disabled = false; } return; }
+  $("loginBox").classList.toggle("hidden");
+  if (!$("loginBox").classList.contains("hidden")) $("inEmail").focus();
+};
+$("inPw").addEventListener("keydown", e => { if (e.key === "Enter") $("btnLogin").click(); });
+$("btnLogin").onclick = async () => {
+  $("loginError").textContent = "";
+  const email = $("inEmail").value.trim(), pw = $("inPw").value;
+  if (!email || !pw) { $("loginError").textContent = "Bitte E-Mail und Passwort eingeben."; return; }
+  const u = DB.user();
+  if (u && u.anon) { await DB.signOut(); }   // Gerät war als Mitspieler angemeldet
+  $("btnLogin").disabled = true;
+  try {
+    await DB.signInHost(email, pw);
+    $("inPw").value = "";
+    $("loginBox").classList.add("hidden");
+    await renderHostArea();
+    await Host.create();
+  } catch (e) {
+    console.warn(e);
+    const c = e && e.code || "";
+    $("loginError").textContent = c.includes("too-many-requests") ? "Zu viele Versuche – bitte kurz warten."
+      : c.includes("network") ? "Keine Verbindung – versuch es gleich nochmal."
+      : "E-Mail oder Passwort falsch.";
+  } finally { $("btnLogin").disabled = false; }
+};
+async function logout() {
+  Host.stop();
+  S.ended = true;
+  S.unsub.forEach(f => { try { f(); } catch (e) {} }); S.unsub = [];
+  try { await DB.signOut(); } catch (e) {}
+  location.href = homeUrl();
+}
+for (const id of ["btnLogout1", "btnLogout2", "btnLogout3"]) $(id).onclick = logout;
+
 $("btnResume").onclick = () => Host.resume();
 $("btnStart").onclick = () => Host.startGame();
 $("btnSkip").onclick = () => { const h = Host.state; if (h && (h.phase === "drawing" || h.phase === "choosing")) Host.endTurn("skip"); };
